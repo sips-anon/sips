@@ -1,0 +1,1 @@
+const P=576,DIM=256;onmessage=({data:{id:c,za:t,zb:e}})=>{const l=new Float32Array(331776);for(let s=0;s<576;s++){const r=s*256;for(let n=0;n<576;n++){const f=n*256;let M=0;for(let o=0;o<256;o+=4)M+=t[r+o]*e[f+o]+t[r+o+1]*e[f+o+1]+t[r+o+2]*e[f+o+2]+t[r+o+3]*e[f+o+3];l[s*576+n]=M}}postMessage({id:c,S:l},[l.buffer])};

@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SIPS: Shape in Pose, Not Texture</title>
+<meta name="description" content="SIPS (shape in pose similarity): a differentiable image distance that compares foundation-model patches as a set with their positions, so it follows 3D shape in pose rather than texture.">
+<meta name="theme-color" content="#18181b">
+<!-- Link previews. TODO(authors): after review, set og:url and make og:image an absolute URL on the final host. -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="SIPS: Shape in Pose, Not Texture">
+<meta property="og:description" content="An image distance that compares DINOv2 patches as a set with their positions, so it follows 3D shape in pose rather than texture. Spearman 0.53 with 3D truth on Pix3D, against 0.31 for the strongest rival.">
+<meta property="og:image" content="assets/social_preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2318181b'/%3E%3Crect x='9' y='9' width='14' height='14' rx='3' fill='%23FC74B7'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
+<link rel="stylesheet" href="css/style.css?v=20261226i">
+</head>
+<body>
+
+<noscript><p class="noscript">The demos, charts and image comparisons on this page run in JavaScript. Please enable it to see them.</p></noscript>
+
+<main class="page">
+<header class="paper-head" id="top">
+  <h1 class="ptitle"><span class="acr">SIPS</span>: Shape in Pose, Not Texture</h1>
+  <p class="psub">A Geometry-Aware Metric on Images as Sets of Feature Patches</p>
+  <!-- TODO(authors): fill in after the review period; the paper is double-blind. -->
+  <p class="authors">Anonymous authors</p>
+  <p class="venue">CVPR 2027 submission</p>
+  <div class="buttons">
+    <a class="btn" href="#" aria-disabled="true" title="Available after review"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h8l5 5v15H6z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M14 2v5h5" fill="none" stroke="currentColor" stroke-width="2"/></svg>Paper</a>
+    <a class="btn" href="#" aria-disabled="true" title="Code coming soon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Code</a>
+    <a class="btn" href="#" aria-disabled="true" title="Coming soon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 7.5a4.5 4.5 0 1 0 0 9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M14.5 7.5a4.5 4.5 0 1 1 0 9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>Colab</a>
+    <a class="btn" href="#retrievals"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="1.5" fill="currentColor"/><rect x="13" y="3" width="8" height="8" rx="1.5" fill="currentColor"/><rect x="3" y="13" width="8" height="8" rx="1.5" fill="currentColor"/><rect x="13" y="13" width="8" height="8" rx="1.5" fill="currentColor"/></svg>Retrievals</a>
+    <a class="btn" href="#cite"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11c0-4 2-6 6-7v3c-2 .5-3 2-3 4h3v7H4zM14 11c0-4 2-6 6-7v3c-2 .5-3 2-3 4h3v7h-6z" fill="currentColor"/></svg>BibTeX</a>
+  </div>
+</header>
+
+<section class="teaser">
+  <div class="quiz card" id="quiz">
+    <div class="quiz-head">
+      <span class="step-dot">?</span>
+      <div>
+        <h2>Which photo is most similar to the query?</h2>
+        <p class="muted" id="quiz-prompt">Pick one. Each is the top match of a different image metric among all 7,492 Pix3D photos.</p>
+      </div>
+    </div>
+    <div class="quiz-row">
+      <figure class="quiz-query"><img id="quiz-q" alt="Query: a white folding chair"><figcaption>Query</figcaption></figure>
+      <div class="quiz-options" id="quiz-options"></div>
+    </div>
+    <p class="quiz-verdict" id="quiz-verdict" aria-live="polite"><span class="muted">Click a photo to see which metric chose it and how the 3D ground truth ranks it.</span></p>
+  </div>
+  <p class="teaser-cap"><b>Which photo is most similar to the query?</b> Click one: each is the top match of a different image metric. Metrics such as DreamSim return the same chair turned away. SIPS is a differentiable image distance that finds <b>a similar 3D shape seen in a similar pose</b>, whatever its
+    texture. The database is all 7,492 Pix3D photos.</p>
+</section>
+
+<hr>
+<section class="section" id="abstract">
+  <h2>Abstract</h2>
+  <div class="abstract">
+      <p>Image distances such as LPIPS, DreamSim, and TPIPS compare semantic features of networks trained for
+      recognition, fitted to human judgments, so they follow what people notice first (identity, colour, and texture) more
+      than geometry. Asked for the image closest to a chair, they return the same chair turned away. A pose estimator used
+      in their place knows which way an object faces but not its model or category. Tasks such as sketch-based search and
+      CAD model retrieval need a similar 3D shape seen in a similar pose, regardless of appearance. We call this
+      <em>shape in pose</em> and introduce SIPS (shape in pose similarity), a differentiable similarity metric that measures
+      it. SIPS compares the patch tokens of DINOv2 as a set that keeps their image positions, so it depends continuously on
+      both shape and pose, and a foreground weight lets the user choose whether the object or its surroundings are compared.
+      On Pix3D, its ranking agrees with the chamfer distance between the true shapes in their photos' poses at Spearman
+      ρ = 0.53, against 0.31 for the strongest rival, and adding a pose estimator to that shape metric does not close the
+      gap. On the sketch-based retrieval task of Sketchy, it finds the photo a sketch was drawn from first for 48% of
+      sketches, against 31% for the best other metric. On NAVI, where one object is photographed in new scenes, its nearest
+      neighbour is within 30° of the query's pose for 80% of photos, against 68%. Retrieving CAD models from Pix3D photos,
+      it returns the render closest in shape and pose.</p>
+  </div>
+</section>
+
+<hr>
+<section class="section" id="code">
+  <h2>Installation and usage</h2>
+  <p class="desc">Code, the released weights and a Colab notebook are <b>coming soon</b>.</p>
+  <div class="code-soon" aria-disabled="true">
+    <span class="soon-badge">Coming soon</span>
+    <div class="code-col">
+      <p>Installation:</p>
+      <pre><code>pip install sips</code></pre>
+      <p>Preliminaries:</p>
+      <pre><code>from sips import sips
+from PIL import Image
+
+# λ = 2, α = 1: the released settings
+model, preprocess = sips(pretrained=True,
+                         lam=2.0, alpha=1.0)</code></pre>
+    </div>
+    <div class="code-col">
+      <p>Usage:</p>
+      <pre><code># Shape-in-pose distance (lower = more similar)
+img1 = preprocess(Image.open("img1_path"))
+img2 = preprocess(Image.open("img2_path"))
+
+distance = model(img1, img2)
+
+# α = 0 compares the surroundings (room layout)
+distance = model(img1, img2, alpha=0)</code></pre>
+    </div>
+  </div>
+</section>
+
+<hr>
+<section class="section" id="question">
+  <h2>What should “similar” mean?</h2>
+  <p class="desc">Sketch search, CAD retrieval and alignment need <b>a similar 3D shape, seen in a similar pose</b>, whatever its
+    texture. We call this <em>shape in pose</em> and score it against 3D ground truth.</p>
+  <div class="gt card">
+    <div class="gt-grid">
+      <figure class="gt-cell" data-col="q"><div class="gt-img"><img src="assets/gt/x.jpg" loading="lazy" decoding="async" width="384" height="384" alt="Query chair"><img class="inset" loading="lazy" decoding="async" src="assets/gt/x_posed.webp" alt="Its CAD model in the photo's pose"></div><figcaption><b>Query</b></figcaption></figure>
+      <figure class="gt-cell" data-col="a"><div class="gt-img"><img src="assets/gt/same.jpg" loading="lazy" decoding="async" width="384" height="384" alt="The same chair, turned"><img class="inset" loading="lazy" decoding="async" src="assets/gt/same_posed.webp" alt=""></div><figcaption><b>The same chair</b>, turned around</figcaption>
+        <dl class="gt-val"><dt>3D model</dt><dd>same</dd><dt>Pose</dt><dd>2.68 rad off</dd><dt>GT 3D chamfer</dt><dd class="k">0.32 · 378th</dd></dl></figure>
+      <figure class="gt-cell win" data-col="b"><div class="gt-img"><img src="assets/gt/diff.jpg" loading="lazy" decoding="async" width="384" height="384" alt="Another chair, similar pose"><img class="inset" loading="lazy" decoding="async" src="assets/gt/diff_posed.webp" alt=""></div><figcaption><b>Another chair</b>, similar pose</figcaption>
+        <dl class="gt-val"><dt>3D model</dt><dd>different</dd><dt>Pose</dt><dd>0.42 rad off</dd><dt>GT 3D chamfer</dt><dd class="k">0.21 · 33rd</dd></dl></figure>
+    </div>
+    <p class="gt-explain">The GT 3D chamfer compares the models as posed in their photos, so <b>another chair facing the same way</b>
+      (0.21, ranked 33rd) is closer than <b>the same chair turned around</b> (0.32, ranked 378th).</p>
+    <p class="fine">Insets: each photo's CAD model rotated into the photo's pose. The <b>GT 3D chamfer</b> compares these posed
+      surfaces, so it is small only when shape <em>and</em> pose agree. Over Pix3D it correlates 0.46 with canonical shape and 0.46 with
+      the rotation angle; the two are almost independent (0.03).</p>
+  </div>
+</section>
+
+<hr>
+<section class="section mb" id="how">
+  <div class="mb-head">
+    <div>
+      <h2>Method</h2>
+      <p>SIPS keeps every DINOv2 patch with its position and matches each one to its cheapest partner in the other image. Step through it on one pair.</p>
+    </div>
+    <span class="mb-count">Step <span id="mb-n">1</span> of 4</span>
+  </div>
+  <div class="mb-body">
+    <div class="mb-fig">
+      <div class="mb-pair">
+        <div class="mb-img"><img src="assets/gt/x.jpg?v=20261226i" alt="Image I: a beige office chair"><div class="mb-cells" data-mask="0111100001111100011111100111111011111111011111110011111000111100"></div><span class="mb-tag">I</span></div>
+        <div class="mb-img"><img src="assets/gt/diff.jpg?v=20261226i" alt="Image I′: a dark office chair"><div class="mb-cells" data-mask="0111100001111000011111000111111001111110011111100011110000111100"></div><span class="mb-tag">I′</span></div>
+        <svg class="mb-arcs" viewBox="0 0 632 300" aria-hidden="true">
+          <g fill="none" stroke="#FC74B7" stroke-width="3" stroke-linecap="round">
+            <path d="M90 31 C200 -40 320 -40 422 31"></path><path d="M215 98 C330 60 430 60 531 117"></path>
+            <path d="M180 195 C300 150 420 140 512 168"></path><path d="M141 281 C260 340 380 330 480 258"></path>
+          </g>
+          <g class="mb-back" fill="none" stroke="#18181b" stroke-width="2" stroke-dasharray="6 6" stroke-linecap="round">
+            <path d="M410 70 C330 110 250 110 120 70"></path><path d="M470 225 C380 250 280 250 200 238"></path>
+          </g>
+          <g fill="#ffffff" stroke="#c2347a" stroke-width="2.5"><circle cx="90" cy="31" r="6"></circle><circle cx="422" cy="31" r="6"></circle><circle cx="215" cy="98" r="6"></circle><circle cx="531" cy="117" r="6"></circle><circle cx="180" cy="195" r="6"></circle><circle cx="512" cy="168" r="6"></circle><circle cx="141" cy="281" r="6"></circle><circle cx="480" cy="258" r="6"></circle></g>
+        </svg>
+      </div>
+      <div class="mb-eqs" aria-live="polite">
+        <div data-eq="0"><div class="mb-eq"><span class="katex-display"><span class="katex"><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:0.8889em;vertical-align:-0.1944em;"></span><span class="mord text"><span class="mord">patch </span></span><span class="mord mathnormal">p</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">↦</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="katex-base"><span class="katex-strut" style="height:1.2em;vertical-align:-0.35em;"></span><span class="mopen"><span class="delimsizing size1">(</span></span><span class="mord"><span class="mord mathbf">z</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.1514em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight">p</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.2861em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">∈</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="katex-base"><span class="katex-strut" style="height:1.1502em;vertical-align:-0.2861em;"></span><span class="mord"><span class="mord mathbb">R</span><span class="msupsub"><span class="vlist-t"><span class="vlist-r"><span class="vlist" style="height:0.8641em;"><span style="top:-3.113em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mtight">256</span></span></span></span></span></span></span></span></span><span class="mpunct">,</span><span class="mspace"> </span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord"><span class="mord mathbf">u</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.1514em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight">p</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.2861em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">∈</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="katex-base"><span class="katex-strut" style="height:1.2141em;vertical-align:-0.35em;"></span><span class="mopen">[</span><span class="mord">0</span><span class="mpunct">,</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord">1</span><span class="mclose"><span class="mclose">]</span><span class="msupsub"><span class="vlist-t"><span class="vlist-r"><span class="vlist" style="height:0.8641em;"><span style="top:-3.113em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mtight">2</span></span></span></span></span></span></span></span><span class="mclose"><span class="delimsizing size1">)</span></span><span class="mpunct">,</span><span class="mspace" style="margin-right:2em;"></span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord mathnormal">p</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="katex-base"><span class="katex-strut" style="height:0.8389em;vertical-align:-0.1944em;"></span><span class="mord">1</span><span class="mpunct">,</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="minner">…</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mpunct">,</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord">576</span></span></span></span></span></div>
+          <p>Every cell is one patch: what it shows and where it sits.</p></div>
+        <div data-eq="1" hidden><div class="mb-eq"><span class="katex-display"><span class="katex"><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:0.7167em;vertical-align:-0.2861em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.0269em;">w</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.1514em;"><span style="top:-2.55em;margin-left:-0.0269em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight">p</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.2861em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="katex-base"><span class="katex-strut" style="height:0.8694em;vertical-align:-0.2861em;"></span><span class="mord mathnormal" style="margin-right:0.0037em;">α</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord"><span class="mord mathnormal">m</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.1514em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight">p</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.2861em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="katex-base"><span class="katex-strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mopen">(</span><span class="mord">1</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">−</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="katex-base"><span class="katex-strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord mathnormal" style="margin-right:0.0037em;">α</span><span class="mclose">)</span><span class="mopen">(</span><span class="mord">1</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">−</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="katex-base"><span class="katex-strut" style="height:1.0361em;vertical-align:-0.2861em;"></span><span class="mord"><span class="mord mathnormal">m</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.1514em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight">p</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.2861em;"><span></span></span></span></span></span></span><span class="mclose">)</span></span></span></span></span></div>
+          <p>Shaded cells get weight 0 at α = 1: the background drops out.</p></div>
+        <div data-eq="2" hidden><div class="mb-eq"><span class="katex-display"><span class="katex"><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord mathnormal">c</span><span class="mopen">(</span><span class="mord mathnormal">p</span><span class="mpunct">,</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord mathnormal" style="margin-right:0.0359em;">q</span><span class="mclose">)</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="katex-base"><span class="katex-strut" style="height:1.2em;vertical-align:-0.35em;"></span><span class="mopen"><span class="delimsizing size1">(</span></span><span class="mord">1</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">−</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="katex-base"><span class="katex-strut" style="height:1.2822em;vertical-align:-0.3831em;"></span><span class="mord"><span class="mord mathbf">z</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.8991em;"><span style="top:-2.453em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight">p</span></span></span><span style="top:-3.113em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mtight">⊤</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.3831em;"><span></span></span></span></span></span></span><span class="mord"><span class="mord mathbf">z</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.8019em;"><span style="top:-2.453em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight" style="margin-right:0.0359em;">q</span></span></span><span style="top:-3.113em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mtight">′</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.3831em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="katex-base"><span class="katex-strut" style="height:1.0361em;vertical-align:-0.2861em;"></span><span class="mord mathnormal">λ</span><span class="mopen">∥</span><span class="mord"><span class="mord mathbf">u</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.1514em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight">p</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.2861em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">−</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="katex-base"><span class="katex-strut" style="height:1.2472em;vertical-align:-0.3831em;"></span><span class="mord"><span class="mord mathbf">u</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.8019em;"><span style="top:-2.453em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight" style="margin-right:0.0359em;">q</span></span></span><span style="top:-3.113em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mtight">′</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.3831em;"><span></span></span></span></span></span></span><span class="mclose"><span class="mclose">∥</span><span class="msupsub"><span class="vlist-t"><span class="vlist-r"><span class="vlist" style="height:0.8641em;"><span style="top:-3.113em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mtight">2</span></span></span></span></span></span></span></span><span class="mclose"><span class="delimsizing size1">)</span></span><span class="mopen"><span class="delimsizing size1">(</span></span><span class="mord">1</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="katex-base"><span class="katex-strut" style="height:1.0361em;vertical-align:-0.2861em;"></span><span class="mopen">∣</span><span class="mord"><span class="mord mathnormal" style="margin-right:0.0269em;">w</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.1514em;"><span style="top:-2.55em;margin-left:-0.0269em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight">p</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.2861em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">−</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="katex-base"><span class="katex-strut" style="height:1.2331em;vertical-align:-0.3831em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.0269em;">w</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.8019em;"><span style="top:-2.453em;margin-left:-0.0269em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight" style="margin-right:0.0359em;">q</span></span></span><span style="top:-3.113em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mtight">′</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.3831em;"><span></span></span></span></span></span></span><span class="mclose">∣</span><span class="mclose"><span class="delimsizing size1">)</span></span></span></span></span></span></div>
+          <p>Headrest finds headrest, armrest finds armrest: same part, same side, same place.</p></div>
+        <div data-eq="3" hidden><div class="mb-eq"><span class="katex-display"><span class="katex"><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:1.0519em;vertical-align:-0.25em;"></span><span class="mord"><span class="mord mathnormal">d</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3283em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mtight"><span class="mord mathrm mtight">SIPS</span></span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span><span class="mopen">(</span><span class="mord mathnormal" style="margin-right:0.0785em;">I</span><span class="mpunct">,</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.0785em;">I</span><span class="msupsub"><span class="vlist-t"><span class="vlist-r"><span class="vlist" style="height:0.8019em;"><span style="top:-3.113em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mtight">′</span></span></span></span></span></span></span></span></span><span class="mclose">)</span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace" style="margin-right:0.2778em;"></span></span><span class="katex-base"><span class="katex-strut" style="height:2.6976em;vertical-align:-1.1218em;"></span><span class="mord"><span class="mopen nulldelimiter"></span><span class="mfrac"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.5758em;"><span style="top:-2.314em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mop"><span class="mop op-symbol small-op" style="position:relative;top:0em;">∑</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.0017em;"><span style="top:-2.4003em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight">p</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.4358em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.0269em;">w</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.1514em;"><span style="top:-2.55em;margin-left:-0.0269em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight">p</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.2861em;"><span></span></span></span></span></span></span></span></span><span style="top:-3.23em;"><span class="pstrut" style="height:3em;"></span><span class="frac-line" style="border-bottom-width:0.04em;"></span></span><span style="top:-3.8258em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mop"><span class="mop op-symbol small-op" style="position:relative;top:0em;">∑</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.0017em;"><span style="top:-2.4003em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight">p</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.4358em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.0269em;">w</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.1514em;"><span style="top:-2.55em;margin-left:-0.0269em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight">p</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.2861em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mop"><span class="mop">min</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.1514em;"><span style="top:-2.55em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight" style="margin-right:0.0359em;">q</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.2861em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord mathnormal">c</span><span class="mopen">(</span><span class="mord mathnormal">p</span><span class="mpunct">,</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord mathnormal" style="margin-right:0.0359em;">q</span><span class="mclose">)</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:1.1218em;"><span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="katex-base"><span class="katex-strut" style="height:2.6995em;vertical-align:-1.1218em;"></span><span class="mord"><span class="mopen nulldelimiter"></span><span class="mfrac"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:1.5777em;"><span style="top:-2.314em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mop"><span class="mop op-symbol small-op" style="position:relative;top:0em;">∑</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.0017em;"><span style="top:-2.4003em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight" style="margin-right:0.0359em;">q</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.4358em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.0269em;">w</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.6779em;"><span style="top:-2.453em;margin-left:-0.0269em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight" style="margin-right:0.0359em;">q</span></span></span><span style="top:-2.989em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mtight">′</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.3831em;"><span></span></span></span></span></span></span></span></span><span style="top:-3.23em;"><span class="pstrut" style="height:3em;"></span><span class="frac-line" style="border-bottom-width:0.04em;"></span></span><span style="top:-3.8258em;"><span class="pstrut" style="height:3em;"></span><span class="mord"><span class="mop"><span class="mop op-symbol small-op" style="position:relative;top:0em;">∑</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.0017em;"><span style="top:-2.4003em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight" style="margin-right:0.0359em;">q</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.4358em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.0269em;">w</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.7519em;"><span style="top:-2.453em;margin-left:-0.0269em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight" style="margin-right:0.0359em;">q</span></span></span><span style="top:-3.063em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mtight">′</span></span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.3831em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mop"><span class="mop">min</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.1514em;"><span style="top:-2.55em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight">p</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.2861em;"><span></span></span></span></span></span></span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord mathnormal">c</span><span class="mopen">(</span><span class="mord mathnormal">p</span><span class="mpunct">,</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord mathnormal" style="margin-right:0.0359em;">q</span><span class="mclose">)</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:1.1218em;"><span></span></span></span></span></span><span class="mclose nulldelimiter"></span></span></span></span></span></span></div>
+          <p>Pink: matches from I. Dashed: matches from I′. Both directions are counted.</p></div>
+      </div>
+    </div>
+    <div class="mb-steps">
+      <button type="button" data-step="0" aria-pressed="true"><span class="n">1</span><span class="t"><b>Patches</b><span>Frozen DINOv2-L tokens on a 24×24 grid, projected to 256-d: a feature z and a position u per patch.</span></span></button>
+      <button type="button" data-step="1" aria-pressed="false"><span class="n">2</span><span class="t"><b>Which patches count</b><span>A 3k-parameter head predicts the object mask m. α = 1 compares the object, α = 0 its surroundings.</span></span></button>
+      <button type="button" data-step="2" aria-pressed="false"><span class="n">3</span><span class="t"><b>Match as a set</b><span>Each patch takes its cheapest partner: unlike features, a move across the frame (λ) and crossing the mask boundary all cost.</span></span></button>
+      <button type="button" data-step="3" aria-pressed="false"><span class="n">4</span><span class="t"><b>Average both ways</b><span>d is the weighted mean cost of the matches from I to I′ plus from I′ to I: a chamfer distance in features × positions.</span></span></button>
+      <p class="mb-note">Released settings: λ = 2, α = 1.</p>
+    </div>
+  </div>
+</section>
+
+<hr>
+<section class="section" id="retrievals">
+  <h2>Nearest neighbours</h2>
+  <p class="desc">Each metric's top-1 from the full database, for queries from seven benchmarks. The bar under each image gives the
+    benchmark's ground truth: <span class="lg ok">green</span> right, <span class="lg no">red</span> wrong, with the error where there is one.</p>
+  <div class="nn" id="nn">
+    <div class="nn-tabs" role="tablist" aria-label="Task"></div>
+    <div class="nn-stage">
+      <button class="nn-prev" aria-label="Previous task">‹</button>
+      <div class="nn-fig"></div>
+      <button class="nn-next" aria-label="Next task">›</button>
+    </div>
+    <p class="nn-cap"></p>
+  </div>
+  <details class="rv-all" id="rv-all">
+    <summary>Browse more queries and each metric's top-5</summary>
+    <div class="rv" id="rv">
+      <div class="seg rv-tabs" role="tablist" aria-label="Task"></div>
+      <div class="rv-body"><div class="rv-loading">Loading retrievals…</div></div>
+    </div>
+  </details>
+</section>
+
+<hr>
+<section class="section" id="results">
+  <h2>Scored against 3D truth</h2>
+  <p class="desc">For every query, a metric ranks the database. We compare that ranking with the ranking by the chamfer distance
+    between the true 3D shapes, each in its photo's pose.</p>
+  <div class="card chartcard" id="main-chart">
+    <div class="chart-top">
+      <h3 class="chart-title">Posed-shape retrieval</h3>
+      <div class="chart-filters">
+        <div class="seg small" data-filter="ds"><button data-v="0" class="on">Pix3D</button><button data-v="1">PASCAL3D+</button></div>
+        <div class="seg small" data-filter="col"><button data-v="0" class="on">ρ ↑</button><button data-v="1">Pose ↓</button><button data-v="2">CSE ↓</button><button data-v="3">OSE ↓</button></div>
+        <button class="btn ghost small" data-act="table">Table view</button>
+      </div>
+    </div>
+    <p class="chart-sub muted"></p>
+    <div class="chart"></div>
+    <p class="takeaway">Appearance metrics are drawn to identity and look. Pose estimators don't know the model or the
+      category. Adding one to the other (TPIPS-S + Orient Anything) barely moves agreement. SIPS leads where shape and pose
+      both count (ρ, OSE), and trades a little canonical shape (CSE) for pose.</p>
+  </div>
+
+  <div>
+    <div class="card chartcard" id="shape-pose">
+      <h3 class="chart-title">Does it follow shape, or pose?</h3>
+      <p class="chart-sub muted">Each metric's ranking on Pix3D, correlated with canonical shape alone and with the rotation angle alone</p>
+      <div class="chart"></div>
+      <p class="takeaway">TPIPS follows shape only, Orient Anything pose only, appearance metrics neither. SIPS follows both.</p>
+    </div>
+  </div>
+
+  <h3 class="sub-head">No training for the task, and still ahead</h3>
+  <div class="apps" id="apps"></div>
+</section>
+
+<hr>
+<section class="section" id="generation">
+  <h2>SIPS as a loss</h2>
+  <p class="desc">SIPS is differentiable, so it can steer an image generator.</p>
+  <div class="gg" id="gg">
+    <div class="gg-fig"></div>
+    <p class="figcap"><b>Generation from a target.</b> Guided diffusion, one sample per target and loss. SIPS keeps which parts appear where and lets their colours change; DreamSim and CLIP-style
+      losses recreate what the target shows.</p>
+  </div>
+  <div class="card splice">
+    <h3 class="chart-title">Splice: SIPS as the structure term</h3>
+    <div class="seg small" id="splice-examples"></div>
+    <div class="splice-row" id="splice-row"></div>
+  </div>
+</section>
+
+<hr>
+<section class="section" id="cite">
+  <h2>BibTeX</h2>
+  <!-- TODO(authors): replace after the review period. -->
+  <div class="bib card"><button class="btn small copy" id="copy-bib">Copy</button><pre id="bibtex">@inproceedings{sips2027,
+  title     = {Shape in Pose, Not Texture: A Geometry-Aware Metric on Images as Sets of Feature Patches},
+  author    = {Anonymous},
+  booktitle = {CVPR (under review)},
+  year      = {2027}
+}</pre></div>
+</section>
+
+</main>
+
+<footer class="footer"><p>SIPS · shape in pose similarity. Demo features computed with the released metric (DINOv2-L, λ = 2, α = 1).</p></footer>
+
+<div class="tooltip" id="tooltip" role="tooltip"></div>
+<script type="module" src="js/app.js?v=20261226i"></script>
+</body>
+</html>
