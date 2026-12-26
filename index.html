@@ -16,7 +16,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2318181b'/%3E%3Crect x='9' y='9' width='14' height='14' rx='3' fill='%23FC74B7'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="vendor/katex/katex.min.css">
-<link rel="stylesheet" href="css/style.css?v=8edcc518b3">
+<link rel="stylesheet" href="css/style.css?v=f5b581a7d9">
 </head>
 <body>
 
@@ -77,9 +77,8 @@
       <pre><code>from sips import sips
 from PIL import Image
 
-# λ = 2, α = 1: the released settings
-model, preprocess = sips(pretrained=True,
-                         lam=2.0, alpha=1.0)</code></pre>
+# λ = 2: the released setting
+model, preprocess = sips(pretrained=True, lam=2.0)</code></pre>
     </div>
     <div class="code-col">
       <p>Usage:</p>
@@ -104,15 +103,13 @@ distance = model(img1, img2, alpha=0)</code></pre>
     <div class="gt-grid">
       <figure class="gt-cell" data-col="q"><div class="gt-img"><img src="assets/gt/x.jpg" loading="lazy" decoding="async" width="384" height="384" alt="Query chair"><img class="inset" loading="lazy" decoding="async" src="assets/gt/x_posed.webp" alt="Its CAD model in the photo's pose"></div><figcaption><b>Query</b></figcaption></figure>
       <figure class="gt-cell" data-col="a"><div class="gt-img"><img src="assets/gt/same.jpg" loading="lazy" decoding="async" width="384" height="384" alt="The same chair, turned"><img class="inset" loading="lazy" decoding="async" src="assets/gt/same_posed.webp" alt=""></div><figcaption><b>The same chair</b>, turned around</figcaption>
-        <dl class="gt-val"><dt>3D model</dt><dd>same</dd><dt>Pose</dt><dd>2.68 rad off</dd><dt>GT 3D chamfer</dt><dd class="k">0.32 · 378th</dd></dl></figure>
+        <dl class="gt-val"><dt>3D model</dt><dd>same</dd><dt>Pose</dt><dd>2.68 rad</dd><dt>GT 3D chamfer</dt><dd class="k">0.32 · 378th</dd></dl></figure>
       <figure class="gt-cell win" data-col="b"><div class="gt-img"><img src="assets/gt/diff.jpg" loading="lazy" decoding="async" width="384" height="384" alt="Another chair, similar pose"><img class="inset" loading="lazy" decoding="async" src="assets/gt/diff_posed.webp" alt=""></div><figcaption><b>Another chair</b>, similar pose</figcaption>
-        <dl class="gt-val"><dt>3D model</dt><dd>different</dd><dt>Pose</dt><dd>0.42 rad off</dd><dt>GT 3D chamfer</dt><dd class="k">0.21 · 33rd</dd></dl></figure>
+        <dl class="gt-val"><dt>3D model</dt><dd>different</dd><dt>Pose</dt><dd>0.42 rad</dd><dt>GT 3D chamfer</dt><dd class="k">0.21 · 33rd</dd></dl></figure>
     </div>
     <p class="gt-explain">The GT 3D chamfer compares the models as posed in their photos, so <b>another chair facing the same way</b>
       (0.21, ranked 33rd) is closer than <b>the same chair turned around</b> (0.32, ranked 378th).</p>
-    <p class="fine">Insets: each photo's CAD model rotated into the photo's pose. The <b>GT 3D chamfer</b> compares these posed
-      surfaces, so it is small only when shape <em>and</em> pose agree. Over Pix3D it correlates 0.46 with canonical shape and 0.46 with
-      the rotation angle; the two are almost independent (0.03).</p>
+    <p class="fine">Insets: each photo's CAD model rotated into the photo's pose.</p>
   </div>
 </section>
 
@@ -128,8 +125,8 @@ distance = model(img1, img2, alpha=0)</code></pre>
   <div class="mb-body">
     <div class="mb-fig">
       <div class="mb-pair">
-        <div class="mb-img"><img src="assets/gt/x.jpg?v=8edcc518b3" alt="Image I: a beige office chair"><div class="mb-cells" data-mask="0111100001111100011111100111111011111111011111110011111000111100"></div><span class="mb-tag">I</span></div>
-        <div class="mb-img"><img src="assets/gt/diff.jpg?v=8edcc518b3" alt="Image I′: a dark office chair"><div class="mb-cells" data-mask="0111100001111000011111000111111001111110011111100011110000111100"></div><span class="mb-tag">I′</span></div>
+        <div class="mb-img"><img src="assets/gt/x.jpg?v=f5b581a7d9" alt="Image I: a beige office chair"><div class="mb-cells" data-mask="0111100001111100011111100111111011111111011111110011111000111100"></div><span class="mb-tag">I</span></div>
+        <div class="mb-img"><img src="assets/gt/diff.jpg?v=f5b581a7d9" alt="Image I′: a dark office chair"><div class="mb-cells" data-mask="0111100001111000011111000111111001111110011111100011110000111100"></div><span class="mb-tag">I′</span></div>
         <svg class="mb-arcs" viewBox="0 0 632 300" aria-hidden="true">
           <g fill="none" stroke="#FC74B7" stroke-width="3" stroke-linecap="round">
             <path d="M90 31 C200 -40 320 -40 422 31"></path><path d="M215 98 C330 60 430 60 531 117"></path>
@@ -252,6 +249,6 @@ distance = model(img1, img2, alpha=0)</code></pre>
 <footer class="footer"><p>SIPS · shape in pose similarity. Demo features computed with the released metric (DINOv2-L, λ = 2, α = 1).</p></footer>
 
 <div class="tooltip" id="tooltip" role="tooltip"></div>
-<script type="module" src="js/app.js?v=8edcc518b3"></script>
+<script type="module" src="js/app.js?v=f5b581a7d9"></script>
 </body>
 </html>
