@@ -39,22 +39,8 @@
 </header>
 
 <section class="teaser">
-  <div class="quiz card" id="quiz">
-    <div class="quiz-head">
-      <span class="step-dot">?</span>
-      <div>
-        <h2>Which photo is most similar to the query?</h2>
-        <p class="muted" id="quiz-prompt">Pick one. Each is the top match of a different image metric among all 7,492 Pix3D photos.</p>
-      </div>
-    </div>
-    <div class="quiz-row">
-      <figure class="quiz-query"><img id="quiz-q" alt="Query: a white folding chair"><figcaption>Query</figcaption></figure>
-      <div class="quiz-options" id="quiz-options"></div>
-    </div>
-    <p class="quiz-verdict" id="quiz-verdict" aria-live="polite"><span class="muted">Click a photo to see which metric chose it and how the 3D ground truth ranks it.</span></p>
-  </div>
-  <p class="teaser-cap"><b>Which photo is most similar to the query?</b> Click one: each is the top match of a different image metric. Metrics such as DreamSim return the same chair turned away. SIPS is a differentiable image distance that finds <b>a similar 3D shape seen in a similar pose</b>, whatever its
-    texture. The database is all 7,492 Pix3D photos.</p>
+  <div class="trow" id="teaser-row"></div>
+  <p class="teaser-cap"><b>Which photo is most similar to the query?</b> Each photo is the closest match under a different image metric. Metrics such as DreamSim return the same chair turned away. SIPS is a differentiable image distance that finds <b>a similar 3D shape seen in a similar pose</b>, whatever its texture.</p>
 </section>
 
 <hr>
