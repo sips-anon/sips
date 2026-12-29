@@ -16,7 +16,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2318181b'/%3E%3Crect x='9' y='9' width='14' height='14' rx='3' fill='%23FC74B7'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="vendor/katex/katex.min.css">
-<link rel="stylesheet" href="css/style.css?v=656e60a0dc">
+<link rel="stylesheet" href="css/style.css?v=690a4767a9">
 </head>
 <body>
 
@@ -124,8 +124,8 @@ distance = model(img1, img2, alpha=0)</code></pre>
   <div class="mb-body">
     <div class="mb-fig">
       <div class="mb-pair">
-        <div class="mb-img"><img src="assets/gt/x.jpg?v=656e60a0dc" alt="Image I: a beige office chair"><div class="mb-cells" data-mask="0111100001111100011111100111111011111111011111110011111000111100"></div><span class="mb-tag">I</span></div>
-        <div class="mb-img"><img src="assets/gt/diff.jpg?v=656e60a0dc" alt="Image I′: a dark office chair"><div class="mb-cells" data-mask="0111100001111000011111000111111001111110011111100011110000111100"></div><span class="mb-tag">I′</span></div>
+        <div class="mb-img"><img src="assets/gt/x.jpg?v=690a4767a9" alt="Image I: a beige office chair"><div class="mb-cells" data-mask="0111100001111100011111100111111011111111011111110011111000111100"></div><span class="mb-tag">I</span></div>
+        <div class="mb-img"><img src="assets/gt/diff.jpg?v=690a4767a9" alt="Image I′: a dark office chair"><div class="mb-cells" data-mask="0111100001111000011111000111111001111110011111100011110000111100"></div><span class="mb-tag">I′</span></div>
         <svg class="mb-arcs" viewBox="0 0 632 300" aria-hidden="true">
           <g fill="none" stroke="#FC74B7" stroke-width="3" stroke-linecap="round">
             <path d="M90 31 C200 -40 320 -40 422 31"></path><path d="M215 98 C330 60 430 60 531 117"></path>
@@ -225,7 +225,8 @@ distance = model(img1, img2, alpha=0)</code></pre>
       losses recreate what the target shows.</p>
   </div>
   <div class="card splice">
-    <h3 class="chart-title">Splice: SIPS as the structure term</h3>
+    <h3 class="chart-title">Appearance transfer: SIPS keeps the layout</h3>
+    <p class="chart-sub muted splice-sub">Splice (<a href="https://arxiv.org/abs/2201.00424" target="_blank" rel="noopener">Tumanyan et al., CVPR 2022</a>) paints the look of one image onto the layout of another, using a DINO loss to keep the layout. We swap only that loss for SIPS.</p>
     <div class="seg small" id="splice-examples"></div>
     <div class="splice-row" id="splice-row"></div>
   </div>
@@ -248,6 +249,6 @@ distance = model(img1, img2, alpha=0)</code></pre>
 <footer class="footer"><p>SIPS · shape in pose similarity. Demo features computed with the released metric (DINOv2-L, λ = 2, α = 1).</p></footer>
 
 <div class="tooltip" id="tooltip" role="tooltip"></div>
-<script type="module" src="js/app.js?v=656e60a0dc"></script>
+<script type="module" src="js/app.js?v=690a4767a9"></script>
 </body>
 </html>
